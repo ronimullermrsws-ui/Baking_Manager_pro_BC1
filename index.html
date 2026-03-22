@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Smart Kitchen Pro - Mobile Edition</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+    :root {
+        --bg: #f4f7f6;
+        --card-bg: #ffffff;
+        --text: #333333;
+        --border: #eeeeee;
+        --input-bg: #ffffff;
+        --stat-label: #666666;
+    }
+
+    [data-theme="dark"] {
+        --bg: #121212;
+        --card-bg: #1e1e1e;
+        --text: #e0e0e0;
+        --border: #333333;
+        --input-bg: #2d2d2d;
+        --stat-label: #aaaaaa;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; transition: background 0.3s, color 0.3s; }
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+    
+    h1 { font-size: 20px; text-align: center; margin: 15px 0; color: #4CAF50; }
+    h3 { font-size: 16px; margin: 0 0 10px 0; display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+
+    /* Dashboard */
+    .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+    .stat-card { background: var(--card-bg); padding: 12px; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-left: 4px solid #4CAF50; text-align: center; }
+    .stat-card span { color: var(--stat-label); font-size: 11px; display: block; }
+    .stat-card b { font-size: 16px; color: var(--text); }
+
+    section { background: var(--card-bg); margin: 10px; padding: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+
+    /* Scanner */
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; display: none; margin-bottom: 10px; border: 2px solid #3498db; }
+    .scan-btn { background: #3498db !important; margin-bottom: 10px; }
+
+    /* Forms */
+    input, select { width: 100%; padding: 12px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; background: var(--input-bg); color: var(--text); }
+    .row { display: flex; gap: 8px; }
+    .main-btn { background: #4CAF50; color: white; border: none; width: 100%; padding: 15px; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; }
+    
+    /* Tables */
+    .table-wrapper { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 300px; }
+    th { text-align: left; color: var(--stat-label); padding: 8px; border-bottom: 2px solid var(--border); }
+    td { padding: 10px 8px; border-bottom: 1px solid var(--border); }
+
+    .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 10px; font-weight: bold; }
+    .status-pending { background: #fff3cd; color: #856404; }
+    .status-done { background: #d4edda; color: #155724; }
+    
+    .btn-icon { width: 32px; height: 32px; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; background: #eee; color: #333; }
+    .delete { background: #fee2e2; color: #d63031; }
+
+    .theme-toggle { position: fixed; bottom: 20px; right: 20px; width: 55px; height: 55px; border-radius: 50%; background: #4CAF50; border: none; color: white; font-size: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 1000; }
+</style>
+</head>
+<body data-theme="light">
+
+<button class="theme-toggle" onclick="toggleTheme()">🌓</button>
+
+<h1>Baking Manager Pro V2 BC</h1>
+
+<div class="dashboard-grid">
+    <div class="stat-card"><span>Profit</span><b>₹<span id="totalProfit">0</span></b></div>
+    <div class="stat-card" style="border-left-color: #f1c40f;"><span>Pending</span><b><span id="pendingCount">0</span></b></div>
+    <div class="stat-card" style="border-left-color: #e74c3c;"><span>Low Stock</span><b><span id="totalLowCount">0</span></b></div>
+    <div class="stat-card" style="border-left-color: #f39c12;"><span>Expiring</span><b><span id="expiryAlerts">0</span></b></div>
+</div>
+
+<section>
+    <button class="main-btn scan-btn" onclick="startScanner()">📷 Scan Barcode</button>
+    <div id="reader"></div>
+</section>
+
+<section id="formSection">
+    <h3 id="formTitle">Add/Update Stock</h3>
+    <input id="itemBarcode" placeholder="Barcode ID (Auto-filled)" readonly style="opacity:0.7">
+    <input id="itemName" placeholder="Item Name">
+    <div class="row">
+        <input id="itemWeight" type="number" step="0.001" placeholder="Weight (kg)">
+        <select id="itemType">
+            <option value="Bulk">Bulk Item</option>
+            <option value="Essential">Small Item</option>
+        </select>
+    </div>
+    <input id="itemExpiry" type="date">
+    <button class="main-btn" id="submitBtn" onclick="addItem()">Save to Inventory</button>
+    <button id="cancelBtn" onclick="resetForm()" style="display:none; background:#94a3b8; margin-top:5px;" class="main-btn">Cancel</button>
+</section>
+
+<section>
+    <h3 style="color:#2e86de">📦 Bulk Stock</h3>
+    <div class="table-wrapper">
+        <table>
+            <thead><tr><th>Item</th><th>Kg</th><th>Exp</th><th>Act</th></tr></thead>
+            <tbody id="bulkInvBody"></tbody>
+        </table>
+    </div>
+</section>
+
+<section>
+    <h3 style="color:#d35400">🧂 Small Stock</h3>
+    <div class="table-wrapper">
+        <table>
+            <thead><tr><th>Item</th><th>Kg</th><th>Exp</th><th>Act</th></tr></thead>
+            <tbody id="smallInvBody"></tbody>
+        </table>
+    </div>
+</section>
+
+<section>
+    <h3 style="color:#27ae60">📝 Order History</h3>
+    <div class="row">
+        <input id="orderDate" type="date">
+        <input id="customer" placeholder="Customer">
+    </div>
+    <input id="product" placeholder="Product Details">
+    <div class="row">
+        <input id="orderPrice" type="number" placeholder="Sell ₹">
+        <input id="orderCost" type="number" placeholder="Cost ₹">
+    </div>
+    <button onclick="addOrder()" class="main-btn" style="background:#3498db">Save Order</button>
+    
+    <div class="table-wrapper" style="margin-top:15px;">
+        <table>
+            <thead><tr><th>Order/Date</th><th>Status</th><th>Profit</th><th></th></tr></thead>
+            <tbody id="ordersTable"></tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+let inventory = JSON.parse(localStorage.getItem('inventory')) || [];
+let orders = JSON.parse(localStorage.getItem('orders')) || [];
+let editIndex = -1;
+let html5QrCode;
+
+document.getElementById('orderDate').valueAsDate = new Date();
+
+function toggleTheme() {
+    const body = document.body;
+    const newTheme = body.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    body.setAttribute('data-theme', newTheme);
+    localStorage.setItem('theme', newTheme);
+}
+if(localStorage.getItem('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
+
+function save(){ 
+    localStorage.setItem('inventory', JSON.stringify(inventory)); 
+    localStorage.setItem('orders', JSON.stringify(orders));
+}
+
+// SCANNER
+function startScanner() {
+    document.getElementById('reader').style.display = 'block';
+    html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+        document.getElementById('itemBarcode').value = text;
+        const idx = inventory.findIndex(i => i.barcode === text);
+        if(idx !== -1) editInv(idx); else { resetForm(); document.getElementById('itemBarcode').value = text; }
+        stopScanner();
+    }).catch(err => alert("Camera Error: " + err));
+}
+
+function stopScanner() {
+    if(html5QrCode) html5QrCode.stop().then(() => document.getElementById('reader').style.display = 'none');
+}
+
+// INVENTORY
+function addItem(){
+    const barcode = document.getElementById('itemBarcode').value;
+    const name = document.getElementById('itemName').value;
+    const weight = document.getElementById('itemWeight').value;
+    const type = document.getElementById('itemType').value;
+    const expiry = document.getElementById('itemExpiry').value;
+    if(!name || !weight) return alert("Fill Name and Weight");
+
+    const obj = {barcode, name, weight: parseFloat(weight), type, expiry};
+    if(editIndex === -1) inventory.push(obj); else inventory[editIndex] = obj;
+    resetForm(); save(); render();
+}
+
+function editInv(i){
+    editIndex = i;
+    const itm = inventory[i];
+    document.getElementById('itemBarcode').value = itm.barcode || '';
+    document.getElementById('itemName').value = itm.name;
+    document.getElementById('itemWeight').value = itm.weight;
+    document.getElementById('itemType').value = itm.type;
+    document.getElementById('itemExpiry').value = itm.expiry || '';
+    document.getElementById('submitBtn').innerText = "Update Item";
+    document.getElementById('cancelBtn').style.display = "block";
+    window.scrollTo({top: document.getElementById('formSection').offsetTop, behavior: 'smooth'});
+}
+
+function addOrder(){
+    const date = document.getElementById('orderDate').value;
+    const customer = document.getElementById('customer').value;
+    const product = document.getElementById('product').value;
+    const price = parseFloat(document.getElementById('orderPrice').value);
+    const cost = parseFloat(document.getElementById('orderCost').value);
+    if(!customer || isNaN(price)) return alert("Customer & Price required");
+
+    orders.push({date, customer, product, price, cost: cost||0, profit: price-(cost||0), status: 'Pending'});
+    save(); render();
+}
+
+function toggleStatus(i){
+    orders[i].status = orders[i].status === 'Pending' ? 'Done' : 'Pending';
+    save(); render();
+}
+
+function resetForm(){
+    editIndex = -1;
+    document.getElementById('itemBarcode').value = '';
+    document.getElementById('itemName').value = '';
+    document.getElementById('itemWeight').value = '';
+    document.getElementById('itemExpiry').value = '';
+    document.getElementById('submitBtn').innerText = "Save to Inventory";
+    document.getElementById('cancelBtn').style.display = "none";
+}
+
+function deleteInv(i){ if(confirm("Delete item?")){ inventory.splice(i,1); save(); render(); } }
+function deleteOrder(i){ if(confirm("Delete order?")){ orders.splice(i,1); save(); render(); } }
+
+function render(){
+    let bH='', sH='', oH='', bL=0, exA=0, prf=0, pnd=0;
+    const today = new Date().setHours(0,0,0,0);
+
+    inventory.forEach((item, i) => {
+        let isL = (item.type==='Bulk' && item.weight<1) || (item.type==='Essential' && item.weight<0.05);
+        if(isL) bL++;
+        let eC = '';
+        if(item.expiry){
+            let d = (new Date(item.expiry) - today) / 86400000;
+            if(d < 0) eC = 'color:red;'; else if(d <= 7) { eC = 'color:orange;'; exA++; }
+        }
+
+        let row = `<tr>
+            <td><strong>${item.name}</strong><br><small>${item.barcode || 'No SKU'}</small></td>
+            <td>${item.weight}</td>
+            <td style="${eC}">${item.expiry?item.expiry.slice(5):'-'}</td>
+            <td><button class="btn-icon" onclick="editInv(${i})">✎</button></td>
+        </tr>`;
+        if(item.type==='Bulk') bH+=row; else sH+=row;
+    });
+
+    orders.forEach((o, i) => {
+        prf += o.profit; if(o.status==='Pending') pnd++;
+        oH += `<tr>
+            <td><strong>${o.customer}</strong><br><small>${o.date.slice(5)} | ${o.product}</small></td>
+            <td><span class="status-badge ${o.status==='Pending'?'status-pending':'status-done'}" onclick="toggleStatus(${i})">${o.status}</span></td>
+            <td>₹${o.profit}</td>
+            <td><button class="btn-icon delete" onclick="deleteOrder(${i})">✕</button></td>
+        </tr>`;
+    });
+
+    document.getElementById('bulkInvBody').innerHTML = bH;
+    document.getElementById('smallInvBody').innerHTML = sH;
+    document.getElementById('ordersTable').innerHTML = oH;
+    document.getElementById('totalLowCount').innerText = bL;
+    document.getElementById('expiryAlerts').innerText = exA;
+    document.getElementById('totalProfit').innerText = prf.toLocaleString();
+    document.getElementById('pendingCount').innerText = pnd;
+}
+render();
+</script>
+</body>
+</html>
